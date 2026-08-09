@@ -1,0 +1,12 @@
+io/antiguard/check/Check.class
+io/antiguard/check/PlayerData.class
+io/antiguard/action/ActionHandler.class
+io/antiguard/AntiGuardPlugin.class
+io/antiguard/config/PluginConfig.class
+io/antiguard/check/CheckManager.class
+io/antiguard/report/Reporter.class
+io/antiguard/check/FlyCheck.class
+io/antiguard/check/SpeedCheck.class
+io/antiguard/check/NoSwingCheck.class
+io/antiguard/check/ReachCheck.class
+io/antiguard/commands/AntiGuardCommand.class
