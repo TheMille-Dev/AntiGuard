@@ -8,6 +8,9 @@ venv/
 dist/
 build/
 
+# Maven / Java build output
+target/
+
 # Env / secrets
 .env
 .env.*
