@@ -36,9 +36,11 @@ public final class AntiGuardCommand implements CommandExecutor, TabCompleter {
             case "info" -> {
                 String url = plugin.configStore().apiUrl();
                 sender.sendMessage(color("&bAntiGuard &7v" + plugin.getDescription().getVersion()));
-                sender.sendMessage(color("&7API: &f" + (url.isEmpty() ? "(offline)" : url)));
-                sender.sendMessage(color("&7Checks enabled: &fFly, Speed, Reach"
-                        + (plugin.configStore().noSwingEnabled() ? ", NoSwing" : "")));
+                sender.sendMessage(color("&7Database: &f" + (plugin.database() != null
+                        ? plugin.database().typeLabel() + " (tables: " + plugin.configStore().dbTablePrefix() + "*)"
+                        : "N/A")));
+                sender.sendMessage(color("&7Checks: &fFly, Speed, Reach, KillAura, AutoClick, NoSwing, NoFall, FastBreak"));
+                sender.sendMessage(color("&7Web UI: &fhttp://" + plugin.configStore().webHost() + ":" + plugin.configStore().webPort()));
             }
             case "alerts" -> {
                 boolean on = plugin.configStore().alertsEnabled();

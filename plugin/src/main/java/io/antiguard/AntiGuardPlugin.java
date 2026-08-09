@@ -4,6 +4,7 @@ import io.antiguard.check.CheckManager;
 import io.antiguard.commands.AntiGuardCommand;
 import io.antiguard.config.PluginConfig;
 import io.antiguard.action.ActionHandler;
+import io.antiguard.db.ConnectionFactory;
 import io.antiguard.db.Database;
 import io.antiguard.web.WebServer;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -30,11 +31,11 @@ public final class AntiGuardPlugin extends JavaPlugin {
         saveDefaultConfig();
         this.configStore = new PluginConfig(this);
 
-        // Embedded SQLite database — the primary store for flags/bans/kicks.
+        // Persistent storage — plugs into the LuckPerms database by default.
         try {
-            this.database = new Database(this);
+            this.database = new Database(this, ConnectionFactory.resolve(this, configStore, "data.db"));
             configStore.attach(database);
-            getLogger().info("SQLite database ready (" + getDataFolder() + "/data.db)");
+            getLogger().info("AntiGuard database ready (" + database.typeLabel() + ")");
         } catch (Exception e) {
             getLogger().severe("Could not open AntiGuard database: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);

@@ -3,8 +3,9 @@ version: 0.1.0
 main: io.antiguard.AntiGuardPlugin
 api-version: "1.20"
 authors: [TheMille-Agent]
-description: Cloud-managed anti-cheat agent for Paper/Purpur servers. Detects cheats locally and reports flags to the AntiGuard central API.
+description: Fully self-contained anti-cheat for Paper/Purpur. Detects fly, speed, reach, killaura, autoclick, noswing, nofall, fastbreak and stores flags/bans/kicks in the LuckPerms database (own tables), with an embedded web dashboard.
 website: https://github.com/TheMille-Dev/antiguard-cloud
+softdepend: [LuckPerms]
 
 commands:
   antiguard:

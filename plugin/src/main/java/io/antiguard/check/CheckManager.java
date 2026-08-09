@@ -38,10 +38,15 @@ public final class CheckManager implements Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
 
+        checks.clear();
         checks.add(new FlyCheck(this, cfg, actionHandler));
         checks.add(new SpeedCheck(this, cfg, actionHandler));
         checks.add(new ReachCheck(this, cfg, actionHandler));
-        checks.add(new NoSwingCheck(this, cfg, actionHandler));
+        if (cfg.noSwingEnabled()) checks.add(new NoSwingCheck(this, cfg, actionHandler));
+        if (cfg.killAuraEnabled()) checks.add(new KillAuraCheck(this, cfg, actionHandler));
+        if (cfg.autoClickEnabled()) checks.add(new AutoClickCheck(this, cfg, actionHandler));
+        if (cfg.noFallEnabled()) checks.add(new NoFallCheck(this, cfg, actionHandler));
+        if (cfg.fastBreakEnabled()) checks.add(new FastBreakCheck(this, cfg, actionHandler));
 
         for (Check c : checks) {
             plugin.getServer().getPluginManager().registerEvents(c, plugin);

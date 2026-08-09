@@ -12,6 +12,21 @@ web:
   # Leave empty to allow writes from any local request.
   token: ""
 
+# --- Database: plugs into the LuckPerms database by default ---
+# 'auto' reads plugins/LuckPerms/config.yml and connects to the SAME
+# database LuckPerms uses (h2/sqlite/mysql/mariadb/postgres), creating
+# its own 'antiguard_*' tables inside it. Set an explicit backend to
+# override (e.g. 'sqlite', 'mysql', 'postgresql', 'h2').
+database:
+  type: "auto"
+  table-prefix: "antiguard_"
+  # Used for an explicit non-auto backend:
+  host: "localhost"
+  database: "minecraft"
+  username: "root"
+  password: ""
+  file: ""              # e.g. plugins/AntiGuard/data.db for type: sqlite
+
 # --- Detection tuning ---
 # Research-backed defaults (Hydro reach 3.001, ReducedX 3.2, IceLater-style
 # threshold system, Vulcan-style VL decay). Higher = fewer false positives.
@@ -37,6 +52,26 @@ detection:
   noswing:
     # Hits without an arm-swing animation. Can false-positive with ranged/abilities.
     enabled: true
+
+  killaura:
+    enabled: true
+    # Max angle (degrees) a victim can sit from the crosshair for a legit hit.
+    max-angle: 55.0
+
+  autoclick:
+    enabled: true
+    # CPS above this cap is suspicious.
+    max-cps: 16.0
+    # Max stddev of click intervals (ms); below this = artificially stable.
+    max-stability: 25.0
+
+  nofall:
+    enabled: true
+
+  fastbreak:
+    enabled: true
+    # Break faster than this (ms) is implausible for a normal client.
+    min-break-ms: 30
 
 # --- Alerts ---
 actions:

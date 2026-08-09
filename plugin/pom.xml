@@ -32,12 +32,30 @@
       <version>${paper.version}</version>
       <scope>provided</scope>
     </dependency>
-    <!-- Embedded database: SQLite. Shaded into the final jar so the plugin is
-         fully self-contained (a single drop-in jar, no external services). -->
+    <!-- Embedded database support. AntiGuard plugs into the existing
+         LuckPerms database (h2/sqlite/mysql/mariadb/postgres), falling back
+         to its own bundled SQLite only when no LuckPerms config is found.
+         All drivers below are shaded in so the plugin is still a single
+         self-contained jar. -->
     <dependency>
       <groupId>org.xerial</groupId>
       <artifactId>sqlite-jdbc</artifactId>
       <version>3.45.1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.2.224</version>
+    </dependency>
+    <dependency>
+      <groupId>org.mariadb.jdbc</groupId>
+      <artifactId>mariadb-java-client</artifactId>
+      <version>3.3.3</version>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <version>42.7.3</version>
     </dependency>
   </dependencies>
 

@@ -34,6 +34,11 @@ public final class PluginConfig {
     public double speedExcessMargin(){ return num("detection.speed.excess-margin", "speedExcessMargin", 1.2); }
     public double reachMax()       { return num("detection.reach.max-reach", "reachMax", 3.2); }
     public boolean noSwingEnabled(){ return num("detection.noswing.enabled", "noSwingEnabled", 1) >= 1; }
+    public boolean killAuraEnabled(){ return num("detection.killaura.enabled", "killAuraEnabled", 1) >= 1; }
+    public double killAuraMaxAngle(){ return num("detection.killaura.max-angle", "killAuraMaxAngle", 55.0); }
+    public boolean autoClickEnabled(){ return num("detection.autoclick.enabled", "autoClickEnabled", 1) >= 1; }
+    public boolean noFallEnabled(){ return num("detection.nofall.enabled", "noFallEnabled", 1) >= 1; }
+    public boolean fastBreakEnabled(){ return num("detection.fastbreak.enabled", "fastBreakEnabled", 1) >= 1; }
     public int autoBanAfterFlags() { return (int) num("actions.auto-ban-after-flags", "autoBanAfterFlags", 5); }
 
     /** Read a numeric value, giving DB override precedence over yml. */
@@ -85,4 +90,14 @@ public final class PluginConfig {
     // --- Advanced ---
     public int reportIntervalTicks() { return cfg.getInt("advanced.report-interval-ticks", 20); }
     public boolean debug() { return cfg.getBoolean("advanced.debug", false); }
+
+    // --- Database (plugs into LuckPerms DB by default) ---
+    /** 'auto' (default) reads LuckPerms config; or an explicit backend. */
+    public String dbType() { return cfg.getString("database.type", "auto").trim(); }
+    public String dbTablePrefix() { return cfg.getString("database.table-prefix", "antiguard_"); }
+    public String dbFilePath() { return cfg.getString("database.file", "").trim(); }
+    public String dbHost() { return cfg.getString("database.host", "localhost").trim(); }
+    public String dbDatabase() { return cfg.getString("database.database", "minecraft").trim(); }
+    public String dbUsername() { return cfg.getString("database.username", "root").trim(); }
+    public String dbPassword() { return cfg.getString("database.password", ""); }
 }

@@ -3,9 +3,9 @@
 **AntiGuard is a fully self-contained, single-jar anti-cheat** for Paper/Purpur
 1.20.x (Java 17). One drop-in jar includes:
 
-- **Detection engine** — Fly, Speed, Reach, NoSwing checks
-- **Embedded SQLite database** — saves every flag, ban and kick
-  (`plugins/AntiGuard/data.db`, survives restarts)
+- **Detection engine** — Fly, Speed, Reach, NoSwing, KillAura, AutoClick, NoFall, FastBreak
+- **Plugs into the LuckPerms database** — flags/bans/kicks are stored as
+  `antiguard_*` tables inside the same database LuckPerms uses (no new DB).
 - **Embedded web dashboard + REST API** — configure detection live, view flags/bans/kicks
 - No external API service, no database server, no extra dependencies.
 
@@ -15,73 +15,78 @@
    ```bash
    cp release/AntiGuard-0.1.0.jar /path/to/server/plugins/
    ```
-2. Restart the server. You'll see:
+2. Restart the server. AntiGuard reads LuckPerms' config automatically:
    ```
-   [AntiGuard] SQLite database ready (plugins/AntiGuard/data.db)
+   [AntiGuard] AntiGuard plugged into LuckPerms database: SQLITE
    [AntiGuard] AntiGuard web UI listening on http://127.0.0.1:8080
    ```
 3. Open the dashboard: **http://127.0.0.1:8080/**
    - Stats (flags/bans/kicks), live flags table, bans, kicks
    - Live detection sliders — change values and hit **Save**, they persist
-     to the SQLite DB immediately (no restart).
+     to the database immediately (no restart).
 
-## 2. Configuration
+## 2. Database: plugs into LuckPerms
 
-`plugins/AntiGuard/config.yml` holds structure + defaults:
+By default (`database.type: auto`) AntiGuard opens the **same database
+LuckPerms uses** — it reads `plugins/LuckPerms/config.yml`, detects
+`storage-method` (h2 / sqlite / mysql / mariadb / postgresql), and connects
+to that backend with the same credentials. It only adds its own tables under
+a prefix so it never touches LuckPerms' data:
 
-```yaml
-web:
-  enabled: true
-  host: "127.0.0.1"     # keep loopback unless you add a reverse proxy / firewall
-  port: 8080
-  token: ""             # optional: set to require X-Api-Token on config writes
-detection:
-  vl-to-flag: 10        # violations before a flag is confirmed & recorded
-  fly:  { max-up-velocity: 0.85, max-sustained-up: 3.0 }
-  speed:{ excess-margin: 1.2 }
-  reach:{ max-reach: 3.2 }
-  noswing:{ enabled: true }
-actions:
-  auto-ban-after-flags: 5   # 0 = never auto-punish
-  auto-action: "kick"       # kick | ban
-  reason: "Cheating is not allowed (%check%)"
+```
+luckperms_user_permissions   <-- LuckPerms' own tables
+luckperms_groups
+antiguard_flags              <-- AntiGuard's tables (same DB)
+antiguard_bans
+antiguard_kicks
+antiguard_settings
 ```
 
-The web UI changes take precedence over `config.yml` (persisted in the DB
-`settings` table). Reloading `config.yml` does not wipe web-UI overrides.
+To point it elsewhere instead, edit `plugins/AntiGuard/config.yml`:
 
-## 3. Detection research-backed defaults
+```yaml
+database:
+  type: "auto"          # auto | sqlite | h2 | mysql | mariadb | postgresql
+  table-prefix: "antiguard_"
+  host: "localhost"     # for remote backends
+  database: "minecraft"
+  username: "root"
+  password: ""
+  file: ""              # e.g. plugins/AntiGuard/data.db for type: sqlite
+```
 
-Values were chosen to match proven, field-tested anti-cheats while keeping
-false positives low:
+If no LuckPerms config is found (or it's a file-type AntiGuard can't
+reuse safely), AntiGuard falls back to its own bundled SQLite file — so it
+never fails to start.
 
-| Check | Value | Source / rationale |
-|-------|-------|--------------------|
-| Reach | 3.2 blocks (vanilla = 3.0) | Hydro 3.001, ReducedX 3.2 — tolerance above vanilla |
-| Fly up-velocity | 0.85 b/t (jump ≈ 0.42) | jump velocity bound + Vulcan-style headroom |
-| Speed excess margin | 1.2 b/s | speed-pot effect scaling + sprint accounting (AzAntiCheat/IceLater) |
-| VL→flag | 10 | IceLater threshold system; Vulcan raises to 25 on elytra servers |
-| VL decay | 1/min sweep | Vulcan decay = 5/s; brief spikes must not accumulate |
-| Auto-punish | 5 flags / 120s window | Grim-style window + IceLater ban-threshold |
+## 3. Detection
 
-### False-positive exemptions built in
-- Creative / spectator / flying / gliding (elytra) / vehicles / swim / lava
-- Speed scaled by the player's active Speed potion + Jump Boost headroom
-- Reach excludes projectiles, creative mode, and uses hitbox radius
+Backed by researched, field-tested methods:
 
-To tune further, use the dashboard sliders (raise `vl-to-flag` or `reachMax`
-if a legit player gets flagged) and test with a second account.
+| Check | Signal | Method |
+|-------|--------|--------|
+| Fly | impossible upward velocity | jump bound + Vulcan headroom |
+| Speed | horizontal b/s over effect-scaled max | IceLater / AzAntiCheat |
+| Reach | melee hits beyond 3.2 blocks | Hydro 3.001 / ReducedX 3.2 |
+| KillAura | hits far from crosshair + multi-target rate | rotation/angle analysis (ReducedX/MX) |
+| AutoClick | high CPS *and* stable intervals | CPS are not enough alone — check interval stddev (FairPlay) |
+| NoSwing | hits with no arm animation | animation packet tracking |
+| NoFall | big fall, no fall damage | fall-distance vs damage comparison |
+| FastBreak | block breaks implausibly fast | dig-start → break time window |
+
+Enable/disable each check from `config.yml` under `detection.*` or via the
+dashboard. Defaults are conservative to avoid false positives; raise
+`vl-to-flag` or per-check tolerances if a legit player gets flagged.
 
 ## 4. Admin commands
 
 | Command | Effect |
 |---------|--------|
-| `/antiguard info` | show status |
+| `/antiguard info` | show DB backend, checks, web UI URL |
 | `/antiguard reload` | reload `config.yml` |
 | `/antiguard alerts` | show alert status |
 
-Alerts go to players with `antiguard.alerts` (OP by default). Permissions:
-`antiguard.admin` (commands), `antiguard.alerts` (alerts).
+Permissions: `antiguard.admin` (commands), `antiguard.alerts` (alerts).
 
 ## 5. REST API
 
@@ -99,16 +104,16 @@ Write operations require `X-Api-Token: <web.token>` if `web.token` is set.
 
 ## 6. Verification (this build was tested)
 
-Tested against a real Paper 1.20.4 build locally:
-- Plugin loads cleanly; SQLite DB created; web UI on :8080
-- A headless test client was driven to replicate a **real fly hack** (smooth
-  +0.90 b/t ascent, above the 0.85 threshold). The plugin recorded live
-  `Fly` flags to the DB, visible in `/api/flags` and the dashboard.
+Tested against a real Paper 1.20.4 + LuckPerms (SQLite) locally:
+- AntiGuard detected LuckPerms' DB and created `antiguard_*` tables inside it.
+- A headless client driving a real fly hack (smooth +0.90 b/t ascent) was
+  flagged live; the flag persisted into LuckPerms' SQLite file and appeared
+  in `/api/flags`.
 
 ## Rebuilding from source
 
 ```bash
 cd plugin
 mvn -B package        # needs JDK 17+ and Maven
-# -> target/AntiGuard.jar (13MB, SQLite shaded in)
+# -> target/AntiGuard.jar (22MB, DB drivers + SQLite shaded in)
 ```
