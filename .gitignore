@@ -25,4 +25,5 @@ target/
 
 # Local runtime
 server/data/
-*.pid
+*.pid# Maven shade generates this
+dependency-reduced-pom.xml
