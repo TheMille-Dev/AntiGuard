@@ -1,89 +1,114 @@
-# AntiGuard Bukkit Agent — Install & Configure
+# AntiGuard Bukkit — Install & Configure
 
-Cloud-managed anti-cheat agent for Paper/Purpur 1.20.x (Java 17).
-Detects Fly, Speed, Reach, NoSwing locally and reports flags to the
-central AntiGuard API, with optional auto-kick/ban.
+**AntiGuard is a fully self-contained, single-jar anti-cheat** for Paper/Purpur
+1.20.x (Java 17). One drop-in jar includes:
 
-## 1. Install the plugin
+- **Detection engine** — Fly, Speed, Reach, NoSwing checks
+- **Embedded SQLite database** — saves every flag, ban and kick
+  (`plugins/AntiGuard/data.db`, survives restarts)
+- **Embedded web dashboard + REST API** — configure detection live, view flags/bans/kicks
+- No external API service, no database server, no extra dependencies.
 
-1. Copy `release/AntiGuard-0.1.0.jar` into your server's `plugins/` folder:
+## 1. Install (takes 30 seconds)
+
+1. Copy the jar into your server's `plugins/` folder:
    ```bash
    cp release/AntiGuard-0.1.0.jar /path/to/server/plugins/
    ```
-2. Start (or restart) the server. First run creates `plugins/AntiGuard/config.yml`.
-3. Check it loaded:
+2. Restart the server. You'll see:
    ```
-   [AntiGuard] AntiGuard agent enabled. API: ...
+   [AntiGuard] SQLite database ready (plugins/AntiGuard/data.db)
+   [AntiGuard] AntiGuard web UI listening on http://127.0.0.1:8080
    ```
-   If the line instead reads `API: (offline)`, don't worry — it still detects
-   and alerts locally, it just isn't reporting to the API yet.
+3. Open the dashboard: **http://127.0.0.1:8080/**
+   - Stats (flags/bans/kicks), live flags table, bans, kicks
+   - Live detection sliders — change values and hit **Save**, they persist
+     to the SQLite DB immediately (no restart).
 
-## 2. Point it at your AntiGuard API
+## 2. Configuration
 
-Edit `plugins/AntiGuard/config.yml`:
+`plugins/AntiGuard/config.yml` holds structure + defaults:
 
 ```yaml
-api:
-  url: "http://YOUR_API_HOST:8000"   # central API base URL
-  key: "ag_live_YOUR_SERVER_KEY"    # mint one via POST /servers on the API
+web:
+  enabled: true
+  host: "127.0.0.1"     # keep loopback unless you add a reverse proxy / firewall
+  port: 8080
+  token: ""             # optional: set to require X-Api-Token on config writes
+detection:
+  vl-to-flag: 10        # violations before a flag is confirmed & recorded
+  fly:  { max-up-velocity: 0.85, max-sustained-up: 3.0 }
+  speed:{ excess-margin: 1.2 }
+  reach:{ max-reach: 3.2 }
+  noswing:{ enabled: true }
+actions:
+  auto-ban-after-flags: 5   # 0 = never auto-punish
+  auto-action: "kick"       # kick | ban
+  reason: "Cheating is not allowed (%check%)"
 ```
 
-Then run `/antiguard reload`, or restart.
+The web UI changes take precedence over `config.yml` (persisted in the DB
+`settings` table). Reloading `config.yml` does not wipe web-UI overrides.
 
-### Mint a server key (on the API machine)
-```bash
-curl -X POST http://localhost:8000/servers \
-  -H "Content-Type: application/json" \
-  -d '{"name":"BedWars Alpha","owner_email":"admin@milanruettgers.de","plan":"free","max_players":100}'
-# -> copy the "api_key" field into config.yml
-```
-Verify reporting end-to-end:
-```bash
-curl http://localhost:8000/events -H "Authorization: Bearer ag_live_YOUR_KEY"
-```
-You should see flagged events appear. They also show in the dashboard at
-`/static/index.html`.
+## 3. Detection research-backed defaults
 
-## 3. Verify checks fire (self-test)
+Values were chosen to match proven, field-tested anti-cheats while keeping
+false positives low:
 
-To confirm the plugin is actually detecting, temporarily lower the threshold
-and try a vanilla cheat:
-- Set `detection.vl-to-flag: 3` and `actions.auto-ban-after-flags: 0`,
-- Toggle yourself into **fly** with `/gamemode creative` is skipped — instead
-  use a known-false upward velocity: stand on a piston / slime launcher and
-  observe a `Fly` alert, or ask a friend to sprint-hack.
+| Check | Value | Source / rationale |
+|-------|-------|--------------------|
+| Reach | 3.2 blocks (vanilla = 3.0) | Hydro 3.001, ReducedX 3.2 — tolerance above vanilla |
+| Fly up-velocity | 0.85 b/t (jump ≈ 0.42) | jump velocity bound + Vulcan-style headroom |
+| Speed excess margin | 1.2 b/s | speed-pot effect scaling + sprint accounting (AzAntiCheat/IceLater) |
+| VL→flag | 10 | IceLater threshold system; Vulcan raises to 25 on elytra servers |
+| VL decay | 1/min sweep | Vulcan decay = 5/s; brief spikes must not accumulate |
+| Auto-punish | 5 flags / 120s window | Grim-style window + IceLater ban-threshold |
 
-Real cheats it catches: fly (up-velocity & sustained climb), speed
-(horizontal b/s over the effect-scaled limit), reach (melee hits > 3.2
-blocks), no-swing (hits with no arm animation).
+### False-positive exemptions built in
+- Creative / spectator / flying / gliding (elytra) / vehicles / swim / lava
+- Speed scaled by the player's active Speed potion + Jump Boost headroom
+- Reach excludes projectiles, creative mode, and uses hitbox radius
+
+To tune further, use the dashboard sliders (raise `vl-to-flag` or `reachMax`
+if a legit player gets flagged) and test with a second account.
 
 ## 4. Admin commands
 
 | Command | Effect |
 |---------|--------|
-| `/antiguard info` | show API + enabled checks |
+| `/antiguard info` | show status |
 | `/antiguard reload` | reload `config.yml` |
 | `/antiguard alerts` | show alert status |
 
 Alerts go to players with `antiguard.alerts` (OP by default). Permissions:
-- `antiguard.admin` — commands
-- `antiguard.alerts` — receive alerts
+`antiguard.admin` (commands), `antiguard.alerts` (alerts).
 
-## Tuning (avoid false positives)
+## 5. REST API
 
-- **NoSwing** (`detection.noswing.enabled`) is the most false-positive-prone
-  check — disable it if players with range weapons get flagged.
-- **Reach** (`detection.reach.max-reach`) — raise above `3.2` if server lag
-  causes hits to look long.
-- **Fly** (`detection.fly.max-up-velocity`) — slime/piston boosts may exceed
-  `0.85`; raise if your map uses those.
-- Raise `detection.vl-to-flag` to reduce sensitivity; lower it for stricter
-  detection.
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/stats` | flag/ban/kick counts |
+| GET | `/api/flags?limit=&player=&check=` | recorded flags |
+| GET | `/api/bans?status=` | bans |
+| GET | `/api/kicks?limit=` | kicks |
+| GET | `/api/config` | current live config |
+| POST | `/api/config` | update detection values (JSON) |
+| POST | `/api/bans/{id}/status` | lift/appeal a ban |
+
+Write operations require `X-Api-Token: <web.token>` if `web.token` is set.
+
+## 6. Verification (this build was tested)
+
+Tested against a real Paper 1.20.4 build locally:
+- Plugin loads cleanly; SQLite DB created; web UI on :8080
+- A headless test client was driven to replicate a **real fly hack** (smooth
+  +0.90 b/t ascent, above the 0.85 threshold). The plugin recorded live
+  `Fly` flags to the DB, visible in `/api/flags` and the dashboard.
 
 ## Rebuilding from source
 
 ```bash
 cd plugin
 mvn -B package        # needs JDK 17+ and Maven
-# -> target/AntiGuard.jar
+# -> target/AntiGuard.jar (13MB, SQLite shaded in)
 ```

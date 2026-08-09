@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntiGuard Dashboard</title>
+<style>
+  :root{--bg:#0e1116;--panel:#161b23;--panel2:#1c2230;--border:#263041;--text:#e6eaf2;--muted:#8b95a7;--accent:#4f8cff;--green:#59d98a;--yellow:#e0b45a;--red:#e06a6a;}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);}
+  header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  header h1{font-size:18px;margin:0} header .sub{color:var(--muted);font-size:13px} header .spacer{margin-left:auto}
+  button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+  button:hover{filter:brightness(1.1)} button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  main{padding:24px;max-width:1150px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:22px}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .stat .num{font-size:30px;font-weight:700} .stat .lbl{color:var(--muted);font-size:13px;margin-top:2px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:22px}
+  .card h2{font-size:15px;margin:0 0 14px}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+  .field:last-child{border-bottom:none} .field label{font-size:14px} .field .hint{color:var(--muted);font-size:12px;display:block}
+  input[type=number],select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;width:110px;font-size:14px}
+  .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+  input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+  th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .c-critical{background:var(--red)} .c-warning{background:var(--yellow)} .c-info{background:var(--accent)}
+  .badge{padding:2px 9px;border-radius:20px;font-size:12px;font-weight:600}
+  .b-active{background:#1f3a2c;color:var(--green)} .b-lifted{background:#33292a;color:var(--red)} .b-appealed{background:#3a3326;color:var(--yellow)}
+  .scroll{overflow-x:auto} .empty{color:var(--muted);text-align:center;padding:20px} .ok{color:var(--green)} .err{color:var(--red)}
+  .saved{opacity:0;transition:opacity .3s} .saved.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡 AntiGuard</h1>
+  <span class="sub">embedded anti-cheat dashboard</span>
+  <div class="spacer"></div>
+  <button class="ghost" onclick="loadAll()">Refresh</button>
+  <span id="saved" class="saved ok">saved ✓</span>
+</header>
+<main>
+  <div class="grid" id="stats">
+    <div class="stat"><div class="num" id="sFlags">–</div><div class="lbl">Flags</div></div>
+    <div class="stat"><div class="num" id="sBans">–</div><div class="lbl">Bans</div></div>
+    <div class="stat"><div class="num" id="sKicks">–</div><div class="lbl">Kicks</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Detection Settings <span class="sub" style="color:var(--muted);font-weight:400">(saved to embedded database)</span></h2>
+    <div class="field"><label>Flag threshold (VL)<span class="hint">violations before a flag is recorded</span></label>
+      <input id="f_vlToFlag" type="number" min="1"></div>
+    <div class="field"><label>Fly max up-velocity<span class="hint">blocks/tick; jump is ~0.42</span></label>
+      <input id="f_flyMaxUpVelocity" type="number" step="0.05" min="0.1"></div>
+    <div class="field"><label>Speed excess margin (b/s)<span class="hint">above effect-scaled max</span></label>
+      <input id="f_speedExcessMargin" type="number" step="0.1" min="0"></div>
+    <div class="field"><label>Reach max (blocks)<span class="hint">vanilla survival = 3.0, Hydro = 3.001</span></label>
+      <input id="f_reachMax" type="number" step="0.05" min="3"></div>
+    <div class="field"><label>NoSwing check<span class="hint">hits without arm animation</span></label>
+      <select id="f_noSwingEnabled"><option value="true">on</option><option value="false">off</option></select></div>
+    <div class="field"><label>Auto-kick/ban after flags<span class="hint">0 = disabled</span></label>
+      <input id="f_autoBanAfterFlags" type="number" min="0"></div>
+    <div class="field"><label>Punish action<span class="hint">kick or ban</span></label>
+      <select id="f_autoAction"><option>kick</option><option>ban</option></select></div>
+    <div style="margin-top:14px"><button onclick="saveConfig()">Save settings</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Live Flags</h2>
+    <div class="toolbar">
+      <input id="fl_player" type="text" placeholder="player...">
+      <input id="fl_check" type="text" placeholder="check...">
+      <button class="ghost" onclick="loadFlags()">Filter</button>
+      <span id="flagCount" class="sub" style="color:var(--muted)"></span>
+    </div>
+    <div class="scroll"><table id="flagsTbl"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Bans</h2>
+    <div class="scroll"><table id="bansTbl"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Kicks</h2>
+    <div class="scroll"><table id="kicksTbl"></table></div>
+  </div>
+</main>
+
+<script>
+const API = '/api';
+let cfgData = {};
+
+async function j(url, opts) {
+  const r = await fetch(url, opts);
+  return r.json();
+}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function loadStats(){
+  const s = await j(API+'/stats');
+  document.getElementById('sFlags').textContent = s.flags;
+  document.getElementById('sBans').textContent = s.bans;
+  document.getElementById('sKicks').textContent = s.kicks;
+}
+async function loadConfig(){
+  cfgData = await j(API+'/config');
+  document.getElementById('f_vlToFlag').value = cfgData.vlToFlag;
+  document.getElementById('f_flyMaxUpVelocity').value = cfgData.flyMaxUpVelocity;
+  document.getElementById('f_speedExcessMargin').value = cfgData.speedExcessMargin;
+  document.getElementById('f_reachMax').value = cfgData.reachMax;
+  document.getElementById('f_noSwingEnabled').value = String(cfgData.noSwingEnabled);
+  document.getElementById('f_autoBanAfterFlags').value = cfgData.autoBanAfterFlags;
+  document.getElementById('f_autoAction').value = cfgData.autoAction;
+}
+async function saveConfig(){
+  const body = {
+    vlToFlag: +document.getElementById('f_vlToFlag').value,
+    flyMaxUpVelocity: +document.getElementById('f_flyMaxUpVelocity').value,
+    speedExcessMargin: +document.getElementById('f_speedExcessMargin').value,
+    reachMax: +document.getElementById('f_reachMax').value,
+    noSwingEnabled: document.getElementById('f_noSwingEnabled').value === 'true',
+    autoBanAfterFlags: +document.getElementById('f_autoBanAfterFlags').value,
+    autoAction: document.getElementById('f_autoAction').value
+  };
+  await fetch(API+'/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const sv = document.getElementById('saved'); sv.classList.add('show');
+  setTimeout(()=>sv.classList.remove('show'),1500);
+  loadStats();
+}
+async function loadFlags(){
+  const p = esc(document.getElementById('fl_player').value.trim());
+  const c = esc(document.getElementById('fl_check').value.trim());
+  let u = API+'/flags?limit=200';
+  if(p) u += '&player='+encodeURIComponent(p);
+  if(c) u += '&check='+encodeURIComponent(c);
+  const flags = await j(u);
+  document.getElementById('flagCount').textContent = flags.length + ' shown';
+  const tb = document.getElementById('flagsTbl');
+  if(!flags.length){tb.innerHTML = '<div class="empty">No flags recorded.</div>'; return;}
+  tb.innerHTML = '<thead><tr><th>When</th><th>Player</th><th>Check</th><th>Level</th><th>Detail</th><th>World</th></tr></thead><tbody>' +
+    flags.map(f=>`<tr><td>${new Date(f.time).toLocaleString()}</td><td><strong>${esc(f.playerName)}</strong></td>`+
+      `<td><span class="dot c-${esc(f.level)}"></span>${esc(f.check)}</td><td>${esc(f.level)}</td>`+
+      `<td style="white-space:normal">${esc(f.detail)}</td><td>${esc(f.world)}</td></tr>`).join('')+'</tbody>';
+}
+async function loadBans(){
+  const bans = await j(API+'/bans');
+  const tb = document.getElementById('bansTbl');
+  if(!bans.length){tb.innerHTML = '<div class="empty">No bans.</div>'; return;}
+  tb.innerHTML = '<thead><tr><th>When</th><th>Player</th><th>Check</th><th>Reason</th><th>Status</th></tr></thead><tbody>'+
+    bans.map(b=>`<tr><td>${new Date(b.time).toLocaleString()}</td><td><strong>${esc(b.playerName)}</strong></td>`+
+      `<td>${esc(b.check)}</td><td>${esc(b.reason)}</td><td><span class="badge b-${esc(b.status)}">${esc(b.status)}</span></td></tr>`).join('')+'</tbody>';
+}
+async function loadKicks(){
+  const kicks = await j(API+'/kicks?limit=100');
+  const tb = document.getElementById('kicksTbl');
+  if(!kicks.length){tb.innerHTML = '<div class="empty">No kicks.</div>'; return;}
+  tb.innerHTML = '<thead><tr><th>When</th><th>Player</th><th>Check</th><th>Reason</th></tr></thead><tbody>'+
+    kicks.map(k=>`<tr><td>${new Date(k.time).toLocaleString()}</td><td><strong>${esc(k.playerName)}</strong></td>`+
+      `<td>${esc(k.check)}</td><td>${esc(k.reason)}</td></tr>`).join('')+'</tbody>';
+}
+async function loadAll(){ await Promise.all([loadStats(), loadConfig(), loadFlags(), loadBans(), loadKicks()]); }
+loadAll();
+setInterval(loadStats, 5000);
+</script>
+</body>
+</html>

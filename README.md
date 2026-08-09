@@ -1,52 +1,58 @@
-# AntiGuard — Anti-Cheat Cloud for Minecraft / SMP Servers
+# AntiGuard — Anti-Cheat for Minecraft / SMP Servers
 
-Central, cloud-managed anti-cheat reporting for Minecraft/SMP servers.
-Server admins deploy a lightweight **agent**; cheat events, evidence and
-ban flags stream to a central **dashboard** — no self-hosted panel to
-maintain on each box.
+A **fully self-contained, single-jar anti-cheat plugin** for Paper/Purpur.
+Drop one jar into `plugins/` and you get: real detection (Fly, Speed, Reach,
+NoSwing), an embedded SQLite database for every flag/ban/kick, and an
+embedded web dashboard + REST API to configure and monitor live. No external
+services required.
 
-> **Status: MVP scaffolding.** Everything is developed and committed
-> locally. Push to GitHub happens once the account is restored.
+> **Status: MVP verified.** Detection was proven live against a real Paper
+> 1.20.4 server. Everything is developed and committed locally — push to
+> GitHub happens once the account is restored.
 
 ## What it does
 
-- **Agent** (per Minecraft server) reports cheat flags, evidence snapshots
-  and player positions to the central API.
-- **Central API** (FastAPI + SQLite) ingests events, dedupes them, and
-  stores ban flags with evidence.
-- **Dashboard** shows per-server ban lists, live flags and evidence.
-- **API keys** scope each server so tier/pricing can be applied per box.
+- **Detection engine** — physics-based checks with research-backed, low-false-positive defaults.
+- **Embedded database** — SQLite (`plugins/AntiGuard/data.db`), persists flags/bans/kicks across restarts.
+- **Embedded web UI + API** — dashboard at `http://127.0.0.1:8080/`, live config + data views.
 
 ## Repo layout
 
 ```
 antiguard-cloud/
-├── server/          # central API + dashboard (FastAPI + SQLite)
-│   └── app/
-│       ├── main.py          # FastAPI app, routers
-│       ├── models.py        # SQLAlchemy models
-│       ├── schemas.py       # Pydantic request/response schemas
-│       ├── database.py      # engine + session + init
-│       └── routers/
-│           ├── events.py    # agent event ingestion
-│           ├── bans.py      # ban-list CRUD + evidence
-│           └── api_keys.py  # server API-key management
-├── agent/          # per-server reporting agent (spec + reference impl)
-├── docs/           # architecture, protocol, pricing notes
-└── scripts/        # dev/ops helpers (run, test, seed)
+├── plugin/                # the self-contained Bukkit jar
+│   ├── src/main/java/io/antiguard/
+│   │   ├── check/         # Fly, Speed, Reach, NoSwing + manager
+│   │   ├── db/            # SQLite storage (flags/bans/kicks/settings)
+│   │   ├── web/           # embedded HTTP dashboard + REST API
+│   │   └── action/        # VL counting + auto-kick/ban
+│   └── src/main/resources/ (config.yml, web/index.html)
+├── server/                # (legacy) standalone FastAPI + SQLite reporting API
+├── agent/                 # (legacy) standalone Python reporter
+├── docs/plugin-install.md # install, config, REST API reference
+├── release/AntiGuard-0.1.0.jar  # ready-to-install jar
+└── scripts/               # API seed/test helpers
 ```
 
-## Quick start (locally)
+> **Note:** the `server/` and `agent/` directories are the earlier
+> client-server design. The plugin is now fully self-contained (SQLite + web
+> UI inside the jar), so those are kept as reference only.
+
+## Quick start
 
 ```bash
-cd server
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+cp release/AntiGuard-0.1.0.jar /path/to/server/plugins/
+# restart server, then open http://127.0.0.1:8080/
 ```
 
-Interactive docs at `http://localhost:8000/docs`.
+Full docs: `docs/plugin-install.md`.
+
+## Build the plugin
+
+```bash
+cd plugin && mvn -B package    # JDK 17+ & Maven; produces target/AntiGuard.jar
+```
 
 ## License
 
-MIT (class name/purpose may change later). See `LICENSE`.
+MIT. See `LICENSE`.

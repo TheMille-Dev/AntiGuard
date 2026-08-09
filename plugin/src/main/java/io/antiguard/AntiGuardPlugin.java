@@ -3,33 +3,58 @@ package io.antiguard;
 import io.antiguard.check.CheckManager;
 import io.antiguard.commands.AntiGuardCommand;
 import io.antiguard.config.PluginConfig;
-import io.antiguard.report.Reporter;
 import io.antiguard.action.ActionHandler;
+import io.antiguard.db.Database;
+import io.antiguard.web.WebServer;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * AntiGuard Bukkit agent.
+ * AntiGuard Bukkit agent — fully self-contained.
  *
- * <p>Runs detection checks on this server and reports cheat flags to the
- * central AntiGuard API asynchronously. Also enforces automatic actions
- * (kick/ban) after a configurable number of confirmed flags.</p>
+ * <p>Everything runs inside a single drop-in jar: detection checks, an
+ * embedded SQLite database (flags / bans / kicks), and an embedded web
+ * UI + REST API for live configuration. No external services required.</p>
  */
 public final class AntiGuardPlugin extends JavaPlugin {
 
     private PluginConfig configStore;
+    private Database database;
     private CheckManager checkManager;
-    private Reporter reporter;
     private ActionHandler actionHandler;
+    private WebServer webServer;
+
+    private int sweepTask = -1;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         this.configStore = new PluginConfig(this);
 
-        this.reporter = new Reporter(this);
-        this.actionHandler = new ActionHandler(this, reporter, configStore);
+        // Embedded SQLite database — the primary store for flags/bans/kicks.
+        try {
+            this.database = new Database(this);
+            configStore.attach(database);
+            getLogger().info("SQLite database ready (" + getDataFolder() + "/data.db)");
+        } catch (Exception e) {
+            getLogger().severe("Could not open AntiGuard database: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        this.actionHandler = new ActionHandler(this, database);
         this.checkManager = new CheckManager(this, configStore, actionHandler);
         this.checkManager.enable();
+
+        // Start the embedded web dashboard + REST API.
+        if (configStore.webEnabled()) {
+            this.webServer = new WebServer(this, database);
+            try {
+                webServer.start();
+            } catch (Exception e) {
+                getLogger().warning("Could not start web UI on " + configStore.webHost() + ":" + configStore.webPort()
+                        + " — " + e.getMessage() + " (fix web.port in config.yml)");
+            }
+        }
 
         AntiGuardCommand cmd = new AntiGuardCommand(this);
         if (getCommand("antiguard") != null) {
@@ -37,19 +62,26 @@ public final class AntiGuardPlugin extends JavaPlugin {
             getCommand("antiguard").setTabCompleter(cmd);
         }
 
-        getLogger().info("AntiGuard agent enabled. API: "
-                + (configStore.apiUrl().isEmpty() ? "(offline)" : configStore.apiUrl()));
+        // Periodic VL decay so brief spikes don't accumulate into a ban.
+        sweepTask = getServer().getScheduler()
+                .runTaskTimer(this, () -> actionHandler.sweep(), 20L * 60L, 20L * 60L).getTaskId();
+
+        getLogger().info("AntiGuard agent enabled. "
+                + (configStore.webEnabled() ? "Web UI: http://" + configStore.webHost() + ":" + configStore.webPort() : "no web UI"));
     }
 
     @Override
     public void onDisable() {
+        if (sweepTask != -1) getServer().getScheduler().cancelTask(sweepTask);
         if (checkManager != null) checkManager.disable();
-        if (reporter != null) reporter.shutdown();
+        if (webServer != null) webServer.stop();
+        if (database != null) database.close();
         getLogger().info("AntiGuard agent disabled.");
     }
 
     public PluginConfig configStore() { return configStore; }
+    public Database database() { return database; }
     public CheckManager checkManager() { return checkManager; }
-    public Reporter reporter() { return reporter; }
     public ActionHandler actionHandler() { return actionHandler; }
+    public WebServer webServer() { return webServer; }
 }
