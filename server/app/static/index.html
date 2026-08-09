@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AntiGuard — Dashboard</title>
+  <style>
+    :root { --bg:#0f1115; --panel:#1a1d24; --border:#2a2f3a; --text:#e6e8ee; --muted:#8b93a3; --accent:#4f8cff; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:18px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+    header h1 { font-size:18px; margin:0; }
+    header .hint { color:var(--muted); font-size:13px; }
+    .keyrow { display:flex; align-items:center; gap:10px; margin-left:auto; }
+    input, select, button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:14px; }
+    button { cursor:pointer; background:var(--accent); border-color:var(--accent); font-weight:600; }
+    button:hover { filter:brightness(1.1); }
+    main { padding:24px; max-width:1100px; margin:0 auto; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:22px; }
+    .stat { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+    .stat .num { font-size:28px; font-weight:700; }
+    .stat .lbl { color:var(--muted); font-size:13px; margin-top:2px; }
+    table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    th, td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--border); font-size:14px; }
+    th { color:var(--muted); font-weight:600; text-transform:uppercase; font-size:12px; letter-spacing:.03em; }
+    tr:last-child td { border-bottom:none; }
+    .badge { display:inline-block; padding:2px 9px; border-radius:20px; font-size:12px; font-weight:600; }
+    .b-active { background:#2a3a2f; color:#59d98a; }
+    .b-appealed { background:#3a3326; color:#e0b45a; }
+    .b-expired { background:#33292a; color:#e06a6a; }
+    .empty { color:var(--muted); text-align:center; padding:30px; }
+    .error { color:#e06a6a; padding:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🛡 AntiGuard</h1>
+    <span class="hint">Ban list &amp; evidence</span>
+    <div class="keyrow">
+      <input id="key" type="password" placeholder="API key (ag_live_...)" style="min-width:260px">
+      <select id="status"><option value="all">all statuses</option><option value="active">active</option><option value="appealed">appealed</option><option value="expired">expired</option></select>
+      <button id="load">Load</button>
+    </div>
+  </header>
+  <main>
+    <div class="stats">
+      <div class="stat"><div class="num" id="sTotal">–</div><div class="lbl">Total bans</div></div>
+      <div class="stat"><div class="num" id="sActive">–</div><div class="lbl">Active</div></div>
+      <div class="stat"><div class="num" id="sAppealed">–</div><div class="lbl">Appealed</div></div>
+      <div class="stat"><div class="num" id="sExpired">–</div><div class="lbl">Expired</div></div>
+    </div>
+    <div id="tbl"></div>
+  </main>
+
+  <script>
+    const keyInput = document.getElementById('key');
+    const statusSel = document.getElementById('status');
+    const loadBtn = document.getElementById('load');
+    const tbl = document.getElementById('tbl');
+
+    async function fetchBans() {
+      const key = keyInput.value.trim();
+      if (!key) { tbl.innerHTML = '<div class="empty">Enter your server API key.</div>'; return; }
+      const status = statusSel.value;
+      const url = '/bans' + (status !== 'all' ? '?status_filter=' + status : '');
+      const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + key } });
+      if (!res.ok) { tbl.innerHTML = '<div class="error">HTTP ' + res.status + ' — invalid key?</div>'; return; }
+      const bans = await res.json();
+      render(bans);
+    }
+
+    function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+    function render(bans) {
+      const active = bans.filter(b => b.status === 'active').length;
+      const appealed = bans.filter(b => b.status === 'appealed').length;
+      const expired = bans.filter(b => b.status === 'expired').length;
+      document.getElementById('sTotal').textContent = bans.length;
+      document.getElementById('sActive').textContent = active;
+      document.getElementById('sAppealed').textContent = appealed;
+      document.getElementById('sExpired').textContent = expired;
+
+      if (!bans.length) { tbl.innerHTML = '<div class="empty">No bans yet.</div>'; return; }
+      let rows = bans.map(b => `
+        <tr>
+          <td><strong>${esc(b.player_name)}</strong></td>
+          <td><span class="badge b-${esc(b.status)}">${esc(b.status)}</span></td>
+          <td>${esc(b.reason || '—')}</td>
+          <td>${esc(b.evidence ? b.evidence.length + ' bytes' : '—')}</td>
+          <td>${esc((b.created_at || '').slice(0, 10))}</td>
+        </tr>`).join('');
+      tbl.innerHTML = `<table><thead><tr><th>Player</th><th>Status</th><th>Reason</th><th>Evidence</th><th>Created</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    loadBtn.addEventListener('click', fetchBans);
+    document.addEventListener('keydown', e => { if (e.key === 'Enter') fetchBans(); });
+    // Prefill from localStorage if previously saved
+    const saved = localStorage.getItem('ag_key');
+    if (saved) { keyInput.value = saved; fetchBans(); }
+    keyInput.addEventListener('change', () => localStorage.setItem('ag_key', keyInput.value.trim()));
+  </script>
+</body>
+</html>
