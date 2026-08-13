@@ -7,8 +7,8 @@ embedded web dashboard + REST API to configure and monitor live. No external
 services required.
 
 > **Status: MVP verified.** Detection was proven live against a real Paper
-> 1.20.4 server. Everything is developed and committed locally — push to
-> GitHub happens once the account is restored.
+> 1.20.4 server, and it plugs into the LuckPerms database. Now hosted
+> on GitHub.
 
 ## What it does
 
